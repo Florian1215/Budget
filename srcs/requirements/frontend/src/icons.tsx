@@ -20,6 +20,7 @@ import {
   HeartPulse,
   Home,
   Landmark,
+  type LucideIcon,
   Music,
   Package,
   PiggyBank,
@@ -47,7 +48,7 @@ import {
 } from "lucide-react";
 
 /** Icons a category can use, keyed by the name stored in the backend. */
-export const CATEGORY_ICONS = {
+export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   tag: Tag,
   home: Home,
   "shopping-cart": ShoppingCart,
@@ -95,10 +96,19 @@ export const CATEGORY_ICONS = {
   "trending-up": TrendingUp,
 };
 
-export function CategoryIcon({ icon, color, size = 40 }) {
+interface CategoryIconProps {
+  icon: string;
+  color: string;
+  size?: number;
+}
+
+export function CategoryIcon({ icon, color, size = 40 }: CategoryIconProps) {
   const Icon = CATEGORY_ICONS[icon] || Tag;
   return (
-    <span className="cat-icon" style={{ "--cat": color, width: size, height: size }}>
+    <span
+      className="inline-grid shrink-0 place-items-center rounded-full bg-(--cat) text-white shadow-[0_0_0_3px_color-mix(in_srgb,var(--cat)_28%,transparent)]"
+      style={{ "--cat": color, width: size, height: size }}
+    >
       <Icon size={Math.round(size * 0.5)} strokeWidth={2.2} />
     </span>
   );

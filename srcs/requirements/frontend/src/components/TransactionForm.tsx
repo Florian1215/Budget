@@ -1,33 +1,44 @@
-import { useState } from "react";
-import { api } from "../api.js";
-import { AMOUNT_INPUT_PROPS, FREQUENCIES, categoryOptions, normalizeAmount } from "../utils.js";
+import { type FormEvent, useState } from "react";
+import { api, errorMessage } from "../api";
+import type { Category, Frequency, ISODate, Transaction } from "../types";
+import { AMOUNT_INPUT_PROPS, FREQUENCIES, categoryOptions, cx, normalizeAmount } from "../utils";
+import { ErrorBox, Optional, btn, field, form, grow } from "../ui";
 
-/**
- * Add a transaction (or a recurring rule when "Repeat" is checked), or edit `transaction` when given.
- * `categories` are full category objects (with their `tags`).
- * `lockCategory` hides the category picker (used inside a category popup).
- */
+interface Props {
+  /** Full category objects (with their `tags`). */
+  categories: Category[];
+  defaultCategory?: number;
+  /** Hide the category picker (used inside a category popup). */
+  lockCategory?: boolean;
+  defaultDate?: ISODate;
+  onSaved?: () => void;
+  submitLabel?: string;
+  forceRepeat?: boolean;
+  /** Edit this transaction instead of creating one. */
+  transaction?: Transaction | null;
+}
+
+/** Add a transaction (or a recurring rule when "Repeat" is checked), or edit `transaction` when given. */
 export default function TransactionForm({
   categories,
   defaultCategory,
   lockCategory = false,
-  defaultDate,
+  defaultDate = "",
   onSaved,
   submitLabel = "Save",
   forceRepeat = false,
   transaction = null,
-}) {
-  const editing = Boolean(transaction);
-  const [category, setCategory] = useState(
-    transaction?.category ?? defaultCategory ?? categoryOptions(categories)[0]?.id ?? ""
+}: Props) {
+  const [category, setCategory] = useState<number | null>(
+    transaction?.category ?? defaultCategory ?? categoryOptions(categories)[0]?.id ?? null,
   );
-  const [tag, setTag] = useState(transaction?.tag ?? null);
+  const [tag, setTag] = useState<number | null>(transaction?.tag ?? null);
   const [amount, setAmount] = useState(transaction?.amount ?? "");
   const [date, setDate] = useState(transaction?.date ?? defaultDate);
   const [description, setDescription] = useState(transaction?.description ?? "");
   const [repeat, setRepeat] = useState(forceRepeat);
-  const [frequency, setFrequency] = useState("monthly");
-  const [every, setEvery] = useState(1);
+  const [frequency, setFrequency] = useState<Frequency>("monthly");
+  const [every, setEvery] = useState("1");
   const [endDate, setEndDate] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -35,12 +46,13 @@ export default function TransactionForm({
   const tags = categories.find((c) => c.id === category)?.tags || [];
   const options = categoryOptions(categories);
 
-  const submit = async (e) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (category === null) return;
     setError("");
     setSaving(true);
     try {
-      if (editing) {
+      if (transaction) {
         await api.updateTransaction(transaction.id, { category, tag, amount, date, description });
         onSaved?.();
         return;
@@ -66,16 +78,16 @@ export default function TransactionForm({
       setEndDate("");
       onSaved?.();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <form className="form tx-form" onSubmit={submit}>
-      <div className="row">
-        <label className="grow">
+    <form className={form} onSubmit={submit}>
+      <div className="flex flex-wrap gap-2.5">
+        <label className={cx(field, grow)}>
           Amount
           <input
             {...AMOUNT_INPUT_PROPS}
@@ -84,26 +96,26 @@ export default function TransactionForm({
             required
             autoFocus
             placeholder="0.00"
-            className="amount-input"
+            className="px-3.5 py-2.5 text-[1.4rem] font-bold"
           />
         </label>
-        <label className="grow">
+        <label className={cx(field, grow)}>
           {repeat ? "Start date" : "Date"}
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </label>
       </div>
 
       {!lockCategory && (
-        <label>
+        <label className={field}>
           Category
           <select
-            value={category}
+            value={category ?? ""}
             onChange={(e) => {
               setCategory(Number(e.target.value));
               setTag(null);
             }}
           >
-            {["Expenses", "Income"].map((group) => {
+            {(["Expenses", "Income"] as const).map((group) => {
               const items = options.filter((o) => o.group === group);
               return (
                 items.length > 0 && (
@@ -122,14 +134,17 @@ export default function TransactionForm({
       )}
 
       {tags.length > 0 && (
-        <div className="field">
-          <span className="field-label">Tag</span>
-          <div className="chips">
+        <div className={field}>
+          <span>Tag</span>
+          <div className="flex flex-wrap gap-1.5">
             {tags.map((t) => (
               <button
                 type="button"
                 key={t.id}
-                className={`chip selectable ${tag === t.id ? "active" : ""}`}
+                className={cx(
+                  "cursor-pointer rounded-full border-none px-3 py-1.5 text-[0.82rem] font-semibold transition-colors duration-150",
+                  tag === t.id ? "bg-highlight text-highlight-fg" : "bg-surface-2 text-fg hover:bg-surface-3",
+                )}
                 onClick={() => setTag((cur) => (cur === t.id ? null : t.id))}
               >
                 {t.name}
@@ -139,26 +154,28 @@ export default function TransactionForm({
         </div>
       )}
 
-      <label>
-        Description <span className="muted">(optional)</span>
+      <label className={field}>
+        <span>
+          Description <Optional />
+        </span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={255} />
       </label>
 
-      {!forceRepeat && !editing && (
-        <label className="checkbox">
+      {!forceRepeat && !transaction && (
+        <label className="flex cursor-pointer flex-row items-center gap-2 text-[0.82rem] font-medium text-fg">
           <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
           Repeat automatically
         </label>
       )}
       {repeat && (
-        <div className="row repeat-row">
-          <label>
+        <div className="flex flex-wrap gap-2.5">
+          <label className={field}>
             Every
-            <input type="number" min="1" value={every} onChange={(e) => setEvery(e.target.value)} className="narrow" />
+            <input type="number" min="1" value={every} onChange={(e) => setEvery(e.target.value)} className="w-[72px]" />
           </label>
-          <label className="grow">
+          <label className={cx(field, grow)}>
             Period
-            <select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+            <select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)}>
               {FREQUENCIES.map((f) => (
                 <option key={f.value} value={f.value}>
                   {`${f.label}${Number(every) > 1 ? "s" : ""}`}
@@ -166,15 +183,17 @@ export default function TransactionForm({
               ))}
             </select>
           </label>
-          <label className="grow">
-            Until <span className="muted">(optional)</span>
+          <label className={cx(field, grow)}>
+            <span>
+              Until <Optional />
+            </span>
             <input type="date" value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} />
           </label>
         </div>
       )}
 
-      {error && <div className="error">{error}</div>}
-      <button className="btn primary block" disabled={saving || !category}>
+      <ErrorBox>{error}</ErrorBox>
+      <button className={btn({ variant: "primary", block: true })} disabled={saving || category === null}>
         {repeat ? "Add recurring" : submitLabel}
       </button>
     </form>
