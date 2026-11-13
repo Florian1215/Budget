@@ -1,60 +1,65 @@
--include .env
-export
+####################################################### VARIABLE #######################################################
+NAME		:=	budget
+SRCS_D		:=	srcs
+DATA_DIR	:=	medias
+COMPOSE_F	?=	$(SRCS_D)/docker-compose.prod.yml
+SERVICE		?=	#Leave blank
+TAIL		?=	100
 
-COMPOSE = docker compose
-COMPOSE_DEV = docker compose -f docker-compose.yml -f docker-compose.dev.yml
+######################################################## FLAGS #########################################################
+FLAGS		=	-f $(COMPOSE_F)
+COMPOSE		=	docker-compose
+DSHELL		=	/bin/sh
 
-.PHONY: all env build up down restart logs ps migrate makemigrations superuser shell clean fclean re dev dev-down
+######################################################## RULES #########################################################
+.DEFAULT_GOAL = all
 
-all: env build up
+.PHONY: all
+all			:	$(NAME)
 
-env:
-	@test -f .env || ( \
-		sed "s/^DJANGO_SECRET_KEY=.*/DJANGO_SECRET_KEY=$$(LC_ALL=C tr -dc 'a-zA-Z0-9' < /dev/urandom | head -c 50)/" .env.example > .env && \
-		echo "Created .env from .env.example (with a random secret key)")
+$(NAME)		:
+			mkdir -p $(DATA_DIR)
+			mkdir -p $(DATA_DIR)/torrents
+			mkdir -p $(DATA_DIR)/streams
+			$(COMPOSE) $(FLAGS) up --build $(SERVICE)
 
-build: env
-	$(COMPOSE) build
+CMDS		:=	up build down ps ls images top
+.PHONY: $(CMDS)
+$(CMDS)		:
+			$(COMPOSE) $(FLAGS) $@ $(SERVICE)
 
-up: env
-	$(COMPOSE) up -d
-	@echo "Budget is running on http://localhost:$${HTTP_PORT:-8080}"
+.PHONY: detach
+detach		:
+			$(COMPOSE) $(FLAGS) up --$@ $(SERVICE)
 
-down:
-	$(COMPOSE) down
+.PHONY: logs
+logs		:	build
+			$(COMPOSE) $(FLAGS) $@ -f --tail=$(TAIL) $(SERVICE)
 
-# Dev mode: hot reload, Django DEBUG, logs in the foreground (Ctrl+C to stop).
-dev: env
-	@echo "Dev mode on http://localhost:$${HTTP_PORT:-8080}"
-	$(COMPOSE_DEV) up --build --remove-orphans
+.PHONY: exec
+exec		:
+			$(COMPOSE) $(FLAGS) $@ $(SERVICE) $(DSHELL)
 
-dev-down:
-	$(COMPOSE_DEV) down
+.PHONY: clean
+clean		:
+			$(COMPOSE) $(FLAGS) down --rmi local --remove-orphans
 
-makemigrations:
-	$(COMPOSE) exec backend python manage.py makemigrations
+PHONY: fclean
+fclean		: dusting
+			$(COMPOSE) $(FLAGS) down -v --rmi all --remove-orphans
+			rm -rf $(DATA_DIR)
 
-restart: down up
+.PHONY: dusting
+dusting		:
+			find . -path "*/__pycache__/*" -delete
+			find . -path "*/__pycache__" -delete
 
-logs:
-	$(COMPOSE) logs -f
+.PHONY: prune
+prune		:
+			docker system prune -af
 
-ps:
-	$(COMPOSE) ps
+.PHONY: re
+re			:	clean all
 
-migrate:
-	$(COMPOSE) exec backend python manage.py migrate
-
-superuser:
-	$(COMPOSE) exec backend python manage.py createsuperuser
-
-shell:
-	$(COMPOSE) exec backend python manage.py shell
-
-clean:
-	$(COMPOSE) down --remove-orphans
-
-fclean:
-	$(COMPOSE) down -v --rmi local --remove-orphans
-
-re: fclean all
+.PHONY: vre
+vre			:	fclean all

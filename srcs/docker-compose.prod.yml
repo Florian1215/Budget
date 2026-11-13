@@ -1,7 +1,11 @@
+name: budget
+
 services:
   db:
     image: postgres:16-alpine
+    container_name: budget-db
     restart: unless-stopped
+    env_file: .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-budget}
       POSTGRES_USER: ${POSTGRES_USER:-budget}
@@ -15,7 +19,8 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build: ./requirements/backend
+    container_name: budget-backend
     restart: unless-stopped
     env_file: .env
     environment:
@@ -25,11 +30,13 @@ services:
         condition: service_healthy
 
   frontend:
-    build: ./frontend
+    build: ./requirements/frontend
+    container_name: budget-frontend
     restart: unless-stopped
 
   nginx:
-    build: ./nginx
+    build: ./requirements/nginx
+    container_name: budget-nginx
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-8080}:80"
