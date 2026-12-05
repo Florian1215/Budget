@@ -62,12 +62,7 @@ export default function LimitBar({ spent, limit, onClick, label, month }: Props)
         />
       )}
       <Side value={formatMoney(s)} caption={`${pct}% Spent`} />
-      {(label || expected !== null) && (
-        <span className="flex flex-col items-center text-center text-[0.72rem] leading-[1.25] font-semibold text-muted">
-          {label && <span className="text-[0.75rem]">{label}</span>}
-          {expected !== null && <span className="tabular-nums">Today: {formatMoney(expected)}</span>}
-        </span>
-      )}
+      {label && <span className="text-[0.75rem] font-semibold text-muted">{label}</span>}
       <Side
         right
         value={left >= 0 ? formatMoney(left) : `${formatMoney(-left)} over`}
