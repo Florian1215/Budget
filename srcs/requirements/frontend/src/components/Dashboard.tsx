@@ -68,7 +68,7 @@ export default function Dashboard({ month }: { month: Date }) {
 
             {!isCollapsed && kind === "expense" && summary?.limit && (
               <div className="mx-auto mb-3.5 flex max-w-[560px] justify-center" title="Sum of your category limits">
-                <LimitBar spent={summary.expense} limit={summary.limit} label="Total limit" />
+                <LimitBar spent={summary.expense} limit={summary.limit} month={month} label="Total limit" />
               </div>
             )}
 

@@ -19,15 +19,25 @@ interface Props {
   limit: Decimal | number;
   onClick?: () => void;
   label?: string;
+  /** Month shown; when it is the current month, a marker shows where spending should be today. */
+  month?: Date;
+}
+
+/** Amount that should be spent by today at an even daily pace, or null outside the current month. */
+export function expectedToDate(limit: number, month: Date, now = new Date()): number | null {
+  if (month.getFullYear() !== now.getFullYear() || month.getMonth() !== now.getMonth()) return null;
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return (limit / daysInMonth) * now.getDate();
 }
 
 /** "Spent / Left" strip with a progress fill, as shown in the category popup. */
-export default function LimitBar({ spent, limit, onClick, label }: Props) {
+export default function LimitBar({ spent, limit, onClick, label, month }: Props) {
   const s = Number(spent || 0);
   const l = Number(limit);
   const pct = Math.round((s / l) * 100);
   const left = l - s;
   const Tag = onClick ? "button" : "div";
+  const expected = month ? expectedToDate(l, month) : null;
 
   return (
     <Tag
@@ -44,8 +54,20 @@ export default function LimitBar({ spent, limit, onClick, label }: Props) {
         className="absolute inset-y-0 left-0 -z-1 bg-[color-mix(in_srgb,var(--state)_22%,transparent)] transition-[width] duration-400"
         style={{ width: `${Math.min(pct, 100)}%` }}
       />
+      {expected !== null && (
+        <span
+          className="absolute inset-y-0 -z-1 w-0.5 -translate-x-1/2 bg-(--text) opacity-45"
+          style={{ left: `${Math.min((expected / l) * 100, 100)}%` }}
+          title={`Expected by today: ${formatMoney(expected)}`}
+        />
+      )}
       <Side value={formatMoney(s)} caption={`${pct}% Spent`} />
-      {label && <span className="text-[0.75rem] font-semibold text-muted">{label}</span>}
+      {(label || expected !== null) && (
+        <span className="flex flex-col items-center text-center text-[0.72rem] leading-[1.25] font-semibold text-muted">
+          {label && <span className="text-[0.75rem]">{label}</span>}
+          {expected !== null && <span className="tabular-nums">Today: {formatMoney(expected)}</span>}
+        </span>
+      )}
       <Side
         right
         value={left >= 0 ? formatMoney(left) : `${formatMoney(-left)} over`}

@@ -131,7 +131,7 @@ export default function CategoryModal({ category, month, onChanged, onClose }: P
       ) : (
         <>
           {category.monthly_limit ? (
-            <LimitBar spent={monthTotal} limit={category.monthly_limit} onClick={() => setEditing(true)} />
+            <LimitBar spent={monthTotal} limit={category.monthly_limit} month={month} onClick={() => setEditing(true)} />
           ) : (
             category.kind === "expense" && (
               <button
