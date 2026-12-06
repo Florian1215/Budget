@@ -33,9 +33,9 @@ services:
         condition: service_healthy
 
   frontend:
-    image: node:20-alpine
+    image: node:24-alpine
     working_dir: /app
-    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
+    command: sh -c "npm install -g npm@12.2.3 --no-audit --no-fund && npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
     environment:
       VITE_POLLING: "1"
     volumes:
