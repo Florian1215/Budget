@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { api, errorMessage } from "../api";
+import { errorMessage } from "../api";
+import { useCreateRecurring, useCreateTransaction, useUpdateTransaction } from "../queries";
 import type { Category, Frequency, ISODate, Transaction } from "../types";
 import { AMOUNT_INPUT_PROPS, FREQUENCIES, categoryOptions, cx, normalizeAmount } from "../utils";
 import { ErrorBox, Optional, btn, field, form, grow } from "../ui";
@@ -41,7 +42,10 @@ export default function TransactionForm({
   const [every, setEvery] = useState("1");
   const [endDate, setEndDate] = useState("");
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const createTransaction = useCreateTransaction();
+  const updateTransaction = useUpdateTransaction();
+  const createRecurring = useCreateRecurring();
+  const saving = createTransaction.isPending || updateTransaction.isPending || createRecurring.isPending;
 
   const tags = categories.find((c) => c.id === category)?.tags || [];
   const options = categoryOptions(categories);
@@ -50,15 +54,14 @@ export default function TransactionForm({
     e.preventDefault();
     if (category === null) return;
     setError("");
-    setSaving(true);
     try {
       if (transaction) {
-        await api.updateTransaction(transaction.id, { category, tag, amount, date, description });
+        await updateTransaction.mutateAsync({ id: transaction.id, data: { category, tag, amount, date, description } });
         onSaved?.();
         return;
       }
       if (repeat) {
-        await api.createRecurring({
+        await createRecurring.mutateAsync({
           category,
           tag,
           amount,
@@ -69,7 +72,7 @@ export default function TransactionForm({
           end_date: endDate || null,
         });
       } else {
-        await api.createTransaction({ category, tag, amount, date, description });
+        await createTransaction.mutateAsync({ category, tag, amount, date, description });
       }
       setAmount("");
       setDescription("");
@@ -79,8 +82,6 @@ export default function TransactionForm({
       onSaved?.();
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setSaving(false);
     }
   };
 

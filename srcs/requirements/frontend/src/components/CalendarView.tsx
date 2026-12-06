@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { api, errorMessage } from "../api";
-import type { Category, ISODate, Transaction } from "../types";
+import { errorMessage } from "../api";
+import { useCategories, useTransactions } from "../queries";
+import type { ISODate, Transaction } from "../types";
 import { cx, defaultDateFor, formatDayHeader, formatMoney, monthRange, toISO, todayISO } from "../utils";
 import { ErrorBox, Fab, Totals } from "../ui";
 import Modal from "./Modal";
@@ -15,30 +16,22 @@ const compact = (v: number) => formatMoney(v).replace(/[.,]00(?=\D*$)/, "");
 const dayAmount = "max-w-full truncate text-[0.68rem] font-semibold tabular-nums max-sm:text-[0.58rem]";
 
 export default function CalendarView({ month }: { month: Date }) {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [selected, setSelected] = useState<ISODate | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
-  const [error, setError] = useState("");
 
   const range = useMemo(() => monthRange(month), [month]);
 
-  const load = useCallback(async () => {
-    try {
-      const [tx, cats] = await Promise.all([api.transactions(range), api.categories()]);
-      setTransactions(tx);
-      setCategories(cats);
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, [range]);
+  const transactionsQuery = useTransactions(range);
+  const categoriesQuery = useCategories();
+  const transactions = useMemo(() => transactionsQuery.data ?? [], [transactionsQuery.data]);
+  const categories = categoriesQuery.data ?? [];
+  const queryError = transactionsQuery.error ?? categoriesQuery.error;
+  const error = queryError ? errorMessage(queryError) : "";
 
   useEffect(() => {
-    load();
     setSelected(null);
-  }, [load]);
+  }, [range]);
 
   const byDay = useMemo(() => {
     const map: Record<ISODate, { income: number; expense: number }> = {};
@@ -147,7 +140,6 @@ export default function CalendarView({ month }: { month: Date }) {
 
       <TransactionList
         transactions={visible}
-        onDeleted={load}
         onEdit={setEditingTx}
         empty={selected ? "Nothing on this day." : "No transactions this month."}
       />
@@ -159,10 +151,7 @@ export default function CalendarView({ month }: { month: Date }) {
           <TransactionForm
             categories={categories}
             transaction={editingTx}
-            onSaved={() => {
-              setEditingTx(null);
-              load();
-            }}
+            onSaved={() => setEditingTx(null)}
           />
         </Modal>
       )}
@@ -172,10 +161,7 @@ export default function CalendarView({ month }: { month: Date }) {
           <TransactionForm
             categories={categories}
             defaultDate={selected || defaultDateFor(month)}
-            onSaved={() => {
-              setAdding(false);
-              load();
-            }}
+            onSaved={() => setAdding(false)}
           />
         </Modal>
       )}

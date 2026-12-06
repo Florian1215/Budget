@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
-import { api, errorMessage } from "../api";
-import type { Category, Kind, Summary } from "../types";
+import { errorMessage } from "../api";
+import { useCategories, useSummary } from "../queries";
+import type { Kind } from "../types";
 import { cx, formatMoney, monthRange } from "../utils";
 import { CategoryIcon } from "../icons";
 import { ErrorBox } from "../ui";
@@ -16,29 +17,18 @@ const SECTIONS: { kind: Kind; title: string }[] = [
 ];
 
 export default function Dashboard({ month }: { month: Date }) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [error, setError] = useState("");
   const [openId, setOpenId] = useState<number | null>(null);
   const [creating, setCreating] = useState<Kind | null>(null);
   const [collapsed, setCollapsed] = useState<Partial<Record<Kind, boolean>>>({});
 
   const range = useMemo(() => monthRange(month), [month]);
 
-  const load = useCallback(async () => {
-    try {
-      const [cats, sum] = await Promise.all([api.categories(range), api.summary(range)]);
-      setCategories(cats);
-      setSummary(sum);
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, [range]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const categoriesQuery = useCategories(range);
+  const summaryQuery = useSummary(range);
+  const categories = categoriesQuery.data ?? [];
+  const summary = summaryQuery.data;
+  const queryError = categoriesQuery.error ?? summaryQuery.error;
+  const error = queryError ? errorMessage(queryError) : "";
 
   const openCategory = categories.find((c) => c.id === openId);
 
@@ -137,15 +127,12 @@ export default function Dashboard({ month }: { month: Date }) {
         <NewCategoryModal
           kind={creating}
           onClose={() => setCreating(null)}
-          onSaved={() => {
-            setCreating(null);
-            load();
-          }}
+          onSaved={() => setCreating(null)}
         />
       )}
 
       {openCategory && (
-        <CategoryModal category={openCategory} month={month} onChanged={load} onClose={() => setOpenId(null)} />
+        <CategoryModal category={openCategory} month={month} onClose={() => setOpenId(null)} />
       )}
     </>
   );

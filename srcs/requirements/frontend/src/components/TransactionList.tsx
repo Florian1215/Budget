@@ -1,9 +1,10 @@
 import { Pencil, Repeat, Trash2 } from "lucide-react";
-import { api } from "../api";
+import { errorMessage } from "../api";
+import { useDeleteTransaction } from "../queries";
 import type { ISODate, Transaction } from "../types";
 import { cx, formatDayHeader, formatMoney, formatTime } from "../utils";
 import { CategoryIcon } from "../icons";
-import { EmptyText, TagPill, card, iconBtn, kindColor } from "../ui";
+import { EmptyText, ErrorBox, TagPill, card, iconBtn, kindColor } from "../ui";
 
 interface DayGroup {
   date: ISODate;
@@ -37,24 +38,27 @@ export const txTime = "text-[0.72rem] whitespace-nowrap text-muted";
 
 interface Props {
   transactions: Transaction[];
-  onDeleted?: () => void;
   /** When given, adds an edit button next to delete. */
   onEdit?: (tx: Transaction) => void;
   empty?: string;
 }
 
 /** Transactions grouped by day, newest first (the API already orders them). */
-export default function TransactionList({ transactions, onDeleted, onEdit, empty = "No transactions." }: Props) {
-  const remove = async (tx: Transaction) => {
+export default function TransactionList({ transactions, onEdit, empty = "No transactions." }: Props) {
+  const deleteTransaction = useDeleteTransaction();
+
+  const remove = (tx: Transaction) => {
     if (!window.confirm("Delete this transaction?")) return;
-    await api.deleteTransaction(tx.id);
-    onDeleted?.();
+    deleteTransaction.mutate(tx.id);
   };
+
+  const deleteError = deleteTransaction.error ? errorMessage(deleteTransaction.error) : "";
 
   if (!transactions.length) return <EmptyText>{empty}</EmptyText>;
 
   return (
     <div className="flex flex-col gap-3.5">
+      <ErrorBox>{deleteError}</ErrorBox>
       {groupByDay(transactions).map((g) => (
         <section key={g.date} className={card}>
           <header className="flex justify-between px-3.5 pt-2.5 pb-1.5 text-[0.75rem] font-semibold">

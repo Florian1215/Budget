@@ -1,7 +1,8 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import { Gauge, Pencil, Plus, X } from "lucide-react";
-import { api, errorMessage } from "../api";
-import type { Category, Tag, Transaction } from "../types";
+import { errorMessage } from "../api";
+import { useCreateTag, useDeleteCategory, useDeleteTag, useTransactions } from "../queries";
+import type { Category, Tag } from "../types";
 import { cx, defaultDateFor, formatMoney, monthLabel, monthRange } from "../utils";
 import { CategoryIcon } from "../icons";
 import { ErrorBox, btn, iconBtn, kindColor, linkBtn, sectionHeading } from "../ui";
@@ -16,29 +17,20 @@ const heading = cx(sectionHeading, "mt-1.5 mb-2");
 interface Props {
   category: Category;
   month: Date;
-  onChanged: () => void;
   onClose: () => void;
 }
 
-export default function CategoryModal({ category, month, onChanged, onClose }: Props) {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+export default function CategoryModal({ category, month, onClose }: Props) {
   const [editing, setEditing] = useState(false);
   const [managingTags, setManagingTags] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [error, setError] = useState("");
 
-  const loadTransactions = useCallback(async () => {
-    setTransactions(await api.transactions({ ...monthRange(month), category: category.id }));
-  }, [category.id, month]);
-
-  useEffect(() => {
-    loadTransactions().catch((e) => setError(errorMessage(e)));
-  }, [loadTransactions]);
-
-  const refresh = () => {
-    loadTransactions();
-    onChanged();
-  };
+  const transactionsQuery = useTransactions({ ...monthRange(month), category: category.id });
+  const transactions = useMemo(() => transactionsQuery.data ?? [], [transactionsQuery.data]);
+  const createTag = useCreateTag();
+  const deleteTag = useDeleteTag();
+  const deleteCategory = useDeleteCategory();
 
   const run = async (fn: () => Promise<void>) => {
     setError("");
@@ -52,25 +44,22 @@ export default function CategoryModal({ category, month, onChanged, onClose }: P
   const addTag = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      await api.createTag({ category: category.id, name: newTag });
+      await createTag.mutateAsync({ category: category.id, name: newTag });
       setNewTag("");
-      onChanged();
     });
   };
 
   const removeTag = (tag: Tag) => {
     if (!window.confirm(`Delete the tag "${tag.name}"? Its transactions are kept, without tag.`)) return;
     run(async () => {
-      await api.deleteTag(tag.id);
-      refresh();
+      await deleteTag.mutateAsync(tag.id);
     });
   };
 
   const removeCategory = () => {
     if (!window.confirm("Delete this category? All its transactions will be deleted too.")) return;
     run(async () => {
-      await api.deleteCategory(category.id);
-      onChanged();
+      await deleteCategory.mutateAsync(category.id);
       onClose();
     });
   };
@@ -116,15 +105,12 @@ export default function CategoryModal({ category, month, onChanged, onClose }: P
         )
       }
     >
-      <ErrorBox>{error}</ErrorBox>
+      <ErrorBox>{error || (transactionsQuery.error ? errorMessage(transactionsQuery.error) : "")}</ErrorBox>
 
       {editing ? (
         <CategoryForm
           category={category}
-          onSaved={() => {
-            setEditing(false);
-            onChanged();
-          }}
+          onSaved={() => setEditing(false)}
           onCancel={() => setEditing(false)}
           onDelete={removeCategory}
         />
@@ -152,10 +138,7 @@ export default function CategoryModal({ category, month, onChanged, onClose }: P
                 defaultCategory={category.id}
                 lockCategory
                 defaultDate={defaultDateFor(month)}
-                onSaved={() => {
-                  onChanged();
-                  onClose();
-                }}
+                onSaved={onClose}
               />
             </div>
 

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Square, Trash2 } from "lucide-react";
-import { api, errorMessage } from "../api";
-import type { Category, Frequency, Kind, RecurringRule } from "../types";
+import { errorMessage } from "../api";
+import { useCategories, useDeleteRecurring, useRecurring, useUpdateRecurring } from "../queries";
+import type { Frequency, Kind, RecurringRule } from "../types";
 import { FREQUENCIES, cx, formatDate, formatMoney, todayISO } from "../utils";
 import { CategoryIcon } from "../icons";
 import { EmptyText, ErrorBox, Fab, TagPill, Totals, card, iconBtn, narrowPage } from "../ui";
@@ -17,42 +18,24 @@ function describe(rule: RecurringRule): string {
 const PER_MONTH: Record<Frequency, number> = { daily: 30.44, weekly: 4.35, monthly: 1, yearly: 1 / 12 };
 
 export default function RecurringView() {
-  const [rules, setRules] = useState<RecurringRule[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const [r, c] = await Promise.all([api.recurring(), api.categories()]);
-      setRules(r);
-      setCategories(c);
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const run = async (fn: () => Promise<unknown>) => {
-    try {
-      await fn();
-      load();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
+  const rulesQuery = useRecurring();
+  const categoriesQuery = useCategories();
+  const updateRecurring = useUpdateRecurring();
+  const deleteRecurring = useDeleteRecurring();
+  const rules = rulesQuery.data ?? [];
+  const categories = categoriesQuery.data ?? [];
+  const anyError = rulesQuery.error ?? categoriesQuery.error ?? updateRecurring.error ?? deleteRecurring.error;
+  const error = anyError ? errorMessage(anyError) : "";
 
   const stop = (rule: RecurringRule) => {
     if (!window.confirm("Stop this recurring rule? No new transaction will be added. Past ones are kept.")) return;
-    run(() => api.updateRecurring(rule.id, { active: false }));
+    updateRecurring.mutate({ id: rule.id, data: { active: false } });
   };
   const remove = (rule: RecurringRule) => {
     if (!window.confirm("Delete this recurring rule? Transactions already created are kept.")) return;
-    run(() => api.deleteRecurring(rule.id));
+    deleteRecurring.mutate(rule.id);
   };
 
   const monthly = (kind: Kind) =>
@@ -127,10 +110,7 @@ export default function RecurringView() {
             categories={categories}
             defaultDate={todayISO()}
             forceRepeat
-            onSaved={() => {
-              setAdding(false);
-              load();
-            }}
+            onSaved={() => setAdding(false)}
           />
         </Modal>
       )}

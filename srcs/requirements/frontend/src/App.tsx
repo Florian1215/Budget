@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, type LucideIcon, Repeat, Settings } from "lucide-react";
 import { api, getToken, setToken, setUnauthorizedHandler } from "./api";
+import { queryClient } from "./queries";
 import type { User } from "./types";
 import { addMonths, cx, getCurrency, relativeMonthLabel, saveCurrency, startOfMonth } from "./utils";
 import { iconBtn } from "./ui";
@@ -31,6 +32,8 @@ export default function App() {
 
   const signOut = useCallback(() => {
     setToken(null);
+    // Don't let the next account see this one's cached data.
+    queryClient.clear();
     setUser(null);
     setView("home");
   }, []);

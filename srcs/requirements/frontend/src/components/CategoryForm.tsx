@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { api, errorMessage } from "../api";
+import { errorMessage } from "../api";
+import { useSaveCategory } from "../queries";
 import type { Category, Kind } from "../types";
 import { AMOUNT_INPUT_PROPS, COLORS, cx, normalizeAmount } from "../utils";
 import { CATEGORY_ICONS, CategoryIcon } from "../icons";
@@ -77,21 +78,19 @@ export default function CategoryForm({ category, kind, onSaved, onCancel, onDele
   const [limit, setLimit] = useState(category?.monthly_limit ?? "");
   const isExpense = (category?.kind ?? kind) === "expense";
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const saveCategory = useSaveCategory();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setError("");
     try {
       const data = { name, icon, color, monthly_limit: isExpense && limit !== "" ? limit : null };
-      const saved = category
-        ? await api.updateCategory(category.id, data)
-        : await api.createCategory({ ...data, note, kind });
+      const saved = await saveCategory.mutateAsync(
+        category ? { id: category.id, data } : { data: { ...data, note, kind } },
+      );
       onSaved(saved);
     } catch (err) {
       setError(errorMessage(err));
-      setSaving(false);
     }
   };
 
@@ -154,7 +153,7 @@ export default function CategoryForm({ category, kind, onSaved, onCancel, onDele
         <button type="button" className={btn({ variant: "ghost" })} onClick={onCancel}>
           Cancel
         </button>
-        <button className={btn({ variant: "primary" })} disabled={saving}>
+        <button className={btn({ variant: "primary" })} disabled={saveCategory.isPending}>
           {editing ? "Save" : "Create"}
         </button>
       </div>
