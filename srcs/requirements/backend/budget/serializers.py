@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Category, RecurringTransaction, Tag, Transaction
@@ -168,3 +169,19 @@ class RecurringTransactionSerializer(TagNameMixin, serializers.ModelSerializer):
                         {field: "Cannot change the schedule once transactions have been generated."}
                     )
         return attrs
+
+    def update(self, instance, validated_data):
+        resuming = not instance.active and validated_data.get("active") is True
+        rule = super().update(instance, validated_data)
+        if resuming:
+            # Skip the occurrences missed while the rule was stopped instead of back-filling them.
+            today = timezone.localdate()
+            skipped = 0
+            while (nxt := rule.occurrence_date(rule.occurrences + skipped)) < today:
+                if rule.end_date and nxt > rule.end_date:
+                    break
+                skipped += 1
+            if skipped:
+                rule.occurrences += skipped
+                rule.save(update_fields=["occurrences"])
+        return rule

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Square, Trash2 } from "lucide-react";
+import { Pencil, Play, Square, Trash2 } from "lucide-react";
 import { errorMessage } from "../api";
 import { useCategories, useDeleteRecurring, useRecurring, useUpdateRecurring } from "../queries";
 import type { Frequency, Kind, RecurringRule } from "../types";
@@ -19,6 +19,7 @@ const PER_MONTH: Record<Frequency, number> = { daily: 30.44, weekly: 4.35, month
 
 export default function RecurringView() {
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<RecurringRule | null>(null);
 
   const rulesQuery = useRecurring();
   const categoriesQuery = useCategories();
@@ -32,6 +33,10 @@ export default function RecurringView() {
   const stop = (rule: RecurringRule) => {
     if (!window.confirm("Stop this recurring rule? No new transaction will be added. Past ones are kept.")) return;
     updateRecurring.mutate({ id: rule.id, data: { active: false } });
+  };
+  const resume = (rule: RecurringRule) => {
+    if (!window.confirm("Resume this recurring rule? Dates missed while it was stopped are skipped.")) return;
+    updateRecurring.mutate({ id: rule.id, data: { active: true } });
   };
   const remove = (rule: RecurringRule) => {
     if (!window.confirm("Delete this recurring rule? Transactions already created are kept.")) return;
@@ -87,7 +92,14 @@ export default function RecurringView() {
                   {!r.active ? "Stopped" : r.next_date ? `Next ${formatDate(r.next_date)}` : "Finished"}
                 </span>
               </div>
-              {r.active && r.next_date ? (
+              <button className={iconBtn()} onClick={() => setEditing(r)} aria-label="Edit rule" title="Edit">
+                <Pencil size={15} />
+              </button>
+              {!r.active ? (
+                <button className={iconBtn()} onClick={() => resume(r)} aria-label="Resume rule" title="Resume">
+                  <Play size={14} fill="currentColor" />
+                </button>
+              ) : r.next_date ? (
                 <button className={iconBtn(true)} onClick={() => stop(r)} aria-label="Stop rule" title="Stop">
                   <Square size={14} fill="currentColor" />
                 </button>
@@ -103,6 +115,12 @@ export default function RecurringView() {
       )}
 
       {categories.length > 0 && <Fab onClick={() => setAdding(true)} label="New recurring transaction" />}
+
+      {editing && (
+        <Modal title="Edit recurring transaction" onClose={() => setEditing(null)}>
+          <TransactionForm categories={categories} rule={editing} onSaved={() => setEditing(null)} />
+        </Modal>
+      )}
 
       {adding && (
         <Modal title="New recurring transaction" onClose={() => setAdding(false)}>
